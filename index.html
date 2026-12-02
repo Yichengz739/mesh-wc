@@ -99,7 +99,6 @@
       top: 0;
       z-index: 100;
     }
-    */
     /* 響應式手機版選單同步修改 */
     @media (max-width: 900px) {
       .dashboard-layout { grid-template-columns: 1fr; }
@@ -460,7 +459,7 @@
           <a class="menu-item active" href="./index.html">即時狀況</a>
           <a class="menu-item" href="./history.html">歷史紀錄</a>
           <a class="menu-item" href="./realtime_status.html">佔用偵測</a>
-          <a class="menu-item" href="https://api.mesh-wc.xyz/static/forecast.html" target="_blank" rel="noopener">耗材預測</a>
+          <a class="menu-item" href="./forecast.html">耗材預測</a>
         </div>
       </div>
       
@@ -858,23 +857,9 @@
         selector.value = NODE_ID; 
       }
 
-      // 2. 側邊欄帳號顯示與登出按鈕生成
+      // 2. 側邊欄登出按鈕（帳號功能暫不使用，已移除左下角帳號方框）
       const logoutBtn = document.querySelector(".logout");
       if (logoutBtn) {
-          const username = localStorage.getItem("username") || "管理員";
-          const role = localStorage.getItem("role") || "admin";
-          
-          const container = logoutBtn.parentElement;
-          const userDiv = document.createElement("div");
-          userDiv.className = "user-profile";
-          userDiv.innerHTML = `
-            <div class="user-icon">👤</div>
-            <div class="user-text">
-                <div class="user-name">${username}</div>
-                ${role === 'admin' ? '<span class="badge-admin">ADMIN</span>' : ''}
-            </div>`;
-          container.insertBefore(userDiv, logoutBtn);
-          
           // 綁定登出點擊事件
           logoutBtn.addEventListener("click", () => {
               if(confirm("確定要登出系統嗎？")) {

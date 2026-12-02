@@ -7,7 +7,7 @@
   const AI_ANOMALY_SIGNATURE_KEY = "bleMesh.aiLastAnomalySignature.v1";
   const AI_CHAT_MAX_MESSAGES = 100;
   const AI_WELCOME_MESSAGE =
-    "你好！我是 Jetson LLM 設備助理。您可以問我關於廁所環境狀況、衛生紙或洗手液補充提醒！";
+    "你好！我是 AI 設備助理，會根據 Jetson 收集的感測數據回答。您可以問我廁所環境狀況，或耗材補充預測，例如：「明天幾點要補洗手液？」「廁所一衛生紙什麼時候會用完？」";
 
   // Use the same backend as the existing project.
   const AI_API_BASE = "https://api.mesh-wc.xyz";
@@ -137,11 +137,25 @@
     }
 
     async function askJetsonLLM(query) {
-      const response = await fetch(`${AI_API_BASE}/api/llm/query`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query })
-      });
+      // 最多等 150 秒；後端遇到 Gemini 卡住時最壞約 2 分 15 秒才回錯誤
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 150000);
+      let response;
+      try {
+        response = await fetch(`${AI_API_BASE}/api/llm/query`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query }),
+          signal: controller.signal
+        });
+      } catch (err) {
+        if (err.name === "AbortError") {
+          throw new Error("AI 助理回應逾時（超過 150 秒），請稍後再試");
+        }
+        throw err;
+      } finally {
+        clearTimeout(timer);
+      }
 
       let data;
       try {
@@ -165,7 +179,7 @@
       appendMessage(text, "user");
       chatInput.value = "";
       setChatBusy(true);
-      setLlmStatus("busy", "Jetson LLM 分析中...");
+      setLlmStatus("busy", "AI 助理分析中...");
 
       const loadingBubble = appendMessage(
         "正在調閱感測與歷史資料並生成分析…",
@@ -183,14 +197,14 @@
             data.report || "AI 已完成分析，但沒有回傳文字報告。",
             "bot"
           );
-          setLlmStatus("online", "Jetson LLM 在線中");
+          setLlmStatus("online", "AI 助理在線中（雲端 Gemini）");
         } else {
           appendMessage(
             `分析失敗：${data.message || "後端未提供錯誤原因"}`,
             "bot",
             "alert"
           );
-          setLlmStatus("online", "Jetson LLM 已連線");
+          setLlmStatus("online", "AI 助理已連線（雲端 Gemini）");
         }
       } catch (err) {
         loadingBubble?.remove();
@@ -199,7 +213,7 @@
           "bot",
           "alert"
         );
-        setLlmStatus("offline", "Jetson LLM 無法連線");
+        setLlmStatus("offline", "AI 助理無法連線");
         console.error("LLM query error:", err);
       } finally {
         setChatBusy(false);
@@ -229,7 +243,7 @@
           );
         }
 
-        setLlmStatus("online", "Jetson LLM 在線中");
+        setLlmStatus("online", "AI 助理在線中（雲端 Gemini）");
 
         if (data.has_anomaly && data.report) {
           const signature = String(data.id || data.timestamp || data.report);
@@ -255,7 +269,7 @@
           } catch (_) {}
         }
       } catch (err) {
-        setLlmStatus("offline", "Jetson LLM 無法連線");
+        setLlmStatus("offline", "AI 助理無法連線");
         console.error("LLM anomaly polling error:", err);
       } finally {
         anomalyPolling = false;

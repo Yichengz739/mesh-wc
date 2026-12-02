@@ -1,0 +1,569 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>BLE Mesh｜耗材預測</title>
+
+  <style>
+    :root {
+      --bg-main: #eef2f6; --bg-panel: #ffffff; 
+      --text-main: #1e293b; --text-muted: #64748b;
+      --border-light: #e2e8f0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg-main);
+      color: var(--text-main);
+    }
+    .dashboard-layout {
+      display: grid;
+      grid-template-columns: 250px minmax(0, 1fr);
+      min-height: 100vh;
+      max-width: 1440px;
+      margin: 0 auto;
+      background: rgba(255,255,255,0.5);
+      box-shadow: 0 0 50px rgba(0,0,0,0.05);
+    }
+    
+    /* === 統一的 Sidebar 樣式 (電腦版) === */
+    .sidebar {
+      background: #fff;
+      border-right: 1px solid var(--border-light);
+      padding: 32px 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      height: 100vh;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .brand { font-size: 32px; font-weight: 800; color: #0f172a; letter-spacing: -0.02em; line-height: 1; }
+    .brand-sub { font-size: 12px; text-transform: uppercase; letter-spacing: 0.15em; color: var(--text-muted); margin-top: 8px; font-weight: 600; }
+    
+    .menu { display: flex; flex-direction: column; gap: 8px; }
+    .menu-item { text-decoration: none; color: #475569; display: flex; align-items: center; gap: 12px; font-size: 18px; font-weight: 600; padding: 12px 16px; border-radius: 12px; transition: all 0.2s ease; }
+    .menu-item:hover { background: #f1f5f9; color: #0f172a; }
+    .menu-item.active { background: #0f172a; color: #fff; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.3); }
+
+    .sidebar-footer { margin-top: auto; }
+    .logout-divider { border-top: 1px solid var(--border-light); margin-bottom: 24px; }
+    .logout { font-size: 18px; font-weight: 700; color: #ef4444; cursor: pointer; padding: 8px 16px; border-radius: 8px; transition: 0.2s; display: inline-block; }
+    .logout:hover { background: #fef2f2; }
+
+    /* === 統一的帳號卡片樣式 === */
+    .user-profile { display: flex; align-items: center; gap: 12px; padding: 12px 16px; margin-bottom: 12px; background: #f8fafc; border-radius: 12px; border: 1px solid #e2e8f0; }
+    .user-icon { width: 36px; height: 36px; background: #e2e8f0; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+    .user-text { display: flex; flex-direction: column; }
+    .user-name { font-size: 14px; font-weight: 700; color: #0f172a; }
+    .badge-admin { font-size: 10px; background: #0f172a; color: #fff; padding: 1px 6px; border-radius: 4px; font-weight: 600; margin-top: 2px; width: fit-content; }
+
+    /* === Main Content === */
+    .main { padding: 32px 40px; }
+    h2 { margin: 0; font-size: 28px; font-weight: 800; color: #0f172a; letter-spacing: -0.02em; }
+    .muted { color: var(--text-muted); font-size: 14px; margin-top: 4px; font-weight: 500; }
+
+    .card {
+      background: #fff;
+      border: 1px solid var(--border-light);
+      border-radius: 20px;
+      padding: 24px;
+      box-shadow: 0 10px 15px -3px rgba(0,0,0,0.05);
+      margin-top: 12px;
+    }
+    select {
+      padding: 10px 16px;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      font-size: 16px;
+      margin-right: 15px;
+      background-color: #f8fafc;
+      color: #334155;
+      font-weight: 600;
+    }
+
+    @media (max-width: 900px) {
+      .dashboard-layout { grid-template-columns: 1fr; margin: 0; box-shadow: none; border-radius: 0; }
+      .sidebar { border-right: none; border-bottom: 1px solid var(--border-light); flex-direction: row; align-items: center; padding: 16px; }
+      .brand { font-size: 24px; } .brand-sub, .logout-divider, .logout { display: none; }
+      .menu { flex-direction: row; margin-top: 0; } .menu-item { padding: 8px 12px; font-size: 14px; }
+      .main { padding: 24px; }
+    }
+  
+    /* === Shared right-side AI assistant === */
+    .dashboard-layout{
+      grid-template-columns: 250px minmax(0, 1fr) 64px !important;
+      height: 100vh;
+      overflow: hidden;
+      transition: grid-template-columns 0.32s cubic-bezier(.4,0,.2,1);
+    }
+    .dashboard-layout.ai-expanded{
+      grid-template-columns: 250px minmax(0, 1fr) 360px !important;
+    }
+
+    .ai-panel{
+      background:#fff;
+      border-left:1px solid #e2e8f0;
+      display:flex;
+      flex-direction:column;
+      height:100vh;
+      min-width:0;
+      overflow:hidden;
+      position:relative;
+      box-shadow:-8px 0 24px rgba(15,23,42,.025);
+    }
+    .ai-rail{
+      width:64px;
+      height:100%;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:16px 10px;
+      background:#f8fafc;
+      transition:opacity .18s ease, visibility .18s ease;
+    }
+    .ai-rail-label{
+      appearance:none;
+      border:none;
+      background:transparent;
+      padding:14px 10px;
+      writing-mode:vertical-rl;
+      text-orientation:mixed;
+      letter-spacing:.16em;
+      font-size:11px;
+      font-weight:800;
+      color:#64748b;
+      cursor:pointer;
+      border-radius:10px;
+      user-select:none;
+    }
+    .ai-rail-label:hover{ color:#0f172a; background:#eef2f6; }
+
+    .ai-content{
+      position:absolute;
+      inset:0;
+      display:flex;
+      flex-direction:column;
+      min-width:360px;
+      background:#fff;
+      opacity:0;
+      visibility:hidden;
+      transform:translateX(12px);
+      transition:opacity .2s ease .08s, transform .28s ease, visibility .28s;
+    }
+    .dashboard-layout.ai-expanded .ai-rail{
+      opacity:0;
+      visibility:hidden;
+      pointer-events:none;
+    }
+    .dashboard-layout.ai-expanded .ai-content{
+      opacity:1;
+      visibility:visible;
+      transform:translateX(0);
+    }
+    .ai-header{
+      min-height:76px;
+      padding:16px 18px;
+      border-bottom:1px solid #e2e8f0;
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:12px;
+      background:#f8fafc;
+    }
+    .ai-title-wrap{ display:flex; flex-direction:column; gap:3px; min-width:0; }
+    .ai-title{ font-weight:800; font-size:18px; color:#0f172a; }
+    .ai-subtitle{ font-size:12px; color:#64748b; display:flex; align-items:center; gap:6px; }
+    .ai-dot{
+      width:8px;height:8px;background:#10b981;border-radius:50%;
+      display:inline-block;box-shadow:0 0 6px rgba(16,185,129,.6);flex:0 0 auto;
+    }
+    .ai-dot.busy{ background:#f59e0b; box-shadow:0 0 0 4px #fef3c7; }
+    .ai-dot.offline{ background:#ef4444; box-shadow:0 0 0 4px #fee2e2; }
+
+    .ai-header-actions{ display:flex; align-items:center; gap:8px; }
+    .ai-clear-btn,.ai-collapse-btn{
+      height:38px;
+      border:1px solid #dbe3ec;
+      border-radius:11px;
+      background:#fff;
+      color:#64748b;
+      font-weight:700;
+      cursor:pointer;
+    }
+    .ai-clear-btn{ padding:0 12px; font-size:12px; }
+    .ai-collapse-btn{ width:38px; font-size:18px; }
+    .ai-clear-btn:hover{ background:#fff1f2; color:#be123c; border-color:#fecdd3; }
+
+    .ai-chat-body{
+      flex:1;
+      padding:18px;
+      overflow-y:auto;
+      display:flex;
+      flex-direction:column;
+      gap:12px;
+      background:linear-gradient(180deg,#fbfdff 0%,#f8fafc 100%);
+    }
+    .chat-msg{
+      max-width:88%;
+      padding:11px 14px;
+      border-radius:14px;
+      font-size:14px;
+      line-height:1.55;
+      word-wrap:break-word;
+      white-space:pre-wrap;
+    }
+    .chat-msg.bot{
+      background:#fff;color:#1e293b;align-self:flex-start;
+      border:1px solid #e2e8f0;border-bottom-left-radius:4px;
+      box-shadow:0 4px 12px rgba(15,23,42,.04);
+    }
+    .chat-msg.user{
+      background:#0f172a;color:#fff;align-self:flex-end;
+      border-bottom-right-radius:4px;
+    }
+    .chat-msg.loading{ color:#64748b; font-style:italic; background:#f8fafc; }
+    .chat-msg.alert{
+      max-width:100%;background:#fff1f2;color:#9f1239;
+      border:1px solid #fecdd3;border-left:4px solid #e11d48;font-weight:600;
+    }
+
+    .ai-input-area{
+      padding:14px;border-top:1px solid #e2e8f0;background:#fff;
+      display:flex;gap:8px;
+    }
+    .ai-input{
+      flex:1;min-width:0;border:1px solid #e2e8f0;border-radius:12px;
+      padding:11px 12px;font-size:14px;outline:none;
+    }
+    .ai-input:focus{ border-color:#94a3b8; box-shadow:0 0 0 3px #f1f5f9; }
+    .ai-send-btn{
+      background:#0f172a;color:#fff;border:none;border-radius:12px;
+      padding:0 16px;font-weight:700;cursor:pointer;
+    }
+    .ai-send-btn:disabled,.ai-input:disabled{ opacity:.58; cursor:not-allowed; }
+
+    @media (max-width:1100px){
+      .dashboard-layout{ grid-template-columns:250px minmax(0,1fr) 56px !important; }
+      .dashboard-layout.ai-expanded{ grid-template-columns:250px minmax(0,1fr) 320px !important; }
+      .ai-rail{ width:56px; padding-left:7px; padding-right:7px; }
+      .ai-content{ min-width:320px; }
+    }
+    @media (max-width:900px){
+      .dashboard-layout,
+      .dashboard-layout.ai-expanded{
+        grid-template-columns:1fr !important;
+        height:auto;
+        min-height:100vh;
+        overflow:visible;
+      }
+      .ai-panel{ display:none; }
+    }
+
+    /* === 耗材預測頁專用 === */
+    .main { height: 100vh; overflow-y: auto; }
+    h3 { font-size: 18px; color: #0f172a; margin: 28px 0 0; }
+    .filter-card { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 24px; }
+    .filter-card label { font-weight: 600; color: #334155; }
+    .filter-card select { margin-right: 0; }
+    .sim-toggle { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+    .sim-toggle input { width: 18px; height: 18px; accent-color: #0f172a; cursor: pointer; }
+    .sim-badge { display: none; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+
+    .fc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+    .fc-card { display: flex; flex-direction: column; gap: 10px; }
+    .fc-head { display: flex; align-items: center; justify-content: space-between; }
+    .fc-title { font-size: 20px; font-weight: 800; color: #0f172a; }
+    .fc-tag { font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 6px; color: #fff; background: #94a3b8; min-width: 60px; text-align: center; }
+    .fc-tag.good { background: #10b981; }
+    .fc-tag.warn { background: #f59e0b; }
+    .fc-tag.bad  { background: #ef4444; }
+    .fc-now { font-size: 14px; color: var(--text-muted); font-weight: 500; }
+    .fc-eta { font-size: 28px; font-weight: 800; color: #0f172a; line-height: 1.25; }
+    .fc-eta.warn { color: #dc2626; }
+    .fc-tip { font-size: 13px; color: var(--text-muted); padding-top: 10px; border-top: 1px solid #f1f5f9; }
+
+    .heat-wrap { overflow-x: auto; margin-top: 8px; }
+    .heat-table { border-collapse: separate; border-spacing: 3px; font-size: 12px; }
+    .heat-table th { color: var(--text-muted); font-weight: 600; padding: 0 4px; }
+    .heat-table td { width: 28px; height: 26px; border-radius: 5px; }
+    .heat-legend { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 12px; color: var(--text-muted); }
+    .heat-legend .bar { width: 140px; height: 10px; border-radius: 999px; background: linear-gradient(90deg, rgba(37,99,235,0.08), rgba(37,99,235,0.93)); }
+    .peaks { margin-top: 12px; font-size: 14px; color: #334155; font-weight: 600; }
+    .empty-note { color: #94a3b8; font-size: 14px; padding: 12px 0; }
+
+    @media (max-width: 1200px) { .fc-grid { grid-template-columns: 1fr; } }
+
+  </style>
+</head>
+<body>
+  <div class="dashboard-layout">
+    <aside class="sidebar">
+      <div>
+        <div style="margin-bottom: 40px;">
+          <div class="brand">BLE Mesh</div>
+          <div class="brand-sub">smart restroom monitor</div>
+        </div>
+        <div class="menu">
+          <a class="menu-item" href="./select_node.html">主畫面</a>
+          <a class="menu-item" href="./index.html">即時狀況</a>
+          <a class="menu-item" href="./history.html">歷史紀錄</a>
+          <a class="menu-item" href="./realtime_status.html">佔用偵測</a>
+          <a class="menu-item active" href="./forecast.html">耗材預測</a>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="logout-divider"></div>
+        <div class="logout">登出</div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <h2>耗材補充預測</h2>
+      <div class="muted">依過去的消耗速度，推算衛生紙與洗手液何時需要補充（<span id="node-name-display">載入中...</span>）</div>
+
+      <h3>篩選條件</h3>
+      <div class="card filter-card">
+        <label>選擇廁所：
+          <select id="node-selector">
+            <option value="JETSON_NANO_01">1樓  (節點 01)</option>
+            <option value="JETSON_NANO_02">1樓  (節點 02)</option>
+          </select>
+        </label>
+        <label class="sim-toggle"><input type="checkbox" id="sim-toggle" checked> 使用模擬資料</label>
+        <span id="sim-badge" class="sim-badge">模擬資料（Demo）</span>
+      </div>
+
+      <h3>預測結果</h3>
+      <div class="fc-grid">
+        <section class="card fc-card">
+          <div class="fc-head"><div class="fc-title">🧻 衛生紙</div><span id="paper-tag" class="fc-tag">--</span></div>
+          <div id="paper-now" class="fc-now">讀取中...</div>
+          <div id="paper-eta" class="fc-eta">--</div>
+          <div id="paper-tip" class="fc-tip">--</div>
+        </section>
+        <section class="card fc-card">
+          <div class="fc-head"><div class="fc-title">🧴 洗手液</div><span id="soap-tag" class="fc-tag">--</span></div>
+          <div id="soap-now" class="fc-now">讀取中...</div>
+          <div id="soap-eta" class="fc-eta">--</div>
+          <div id="soap-tip" class="fc-tip">--</div>
+        </section>
+      </div>
+
+      <h3>衛生紙消耗熱力圖</h3>
+      <div class="card">
+        <div class="muted" style="margin-top:0">單位：cm／小時，顏色越深代表消耗越快</div>
+        <div id="heatmap" class="heat-wrap"><div class="empty-note">讀取中...</div></div>
+        <div class="heat-legend"><span>慢</span><span class="bar"></span><span>快</span></div>
+        <div id="peaks" class="peaks"></div>
+      </div>
+      <div class="muted" id="fc-update" style="text-align:right; margin-top:12px;">最後更新：--</div>
+    </main>
+
+    <aside class="ai-panel" aria-label="AI 助理">
+      <div class="ai-rail">
+        <button id="ai-open" class="ai-rail-label" type="button"
+                aria-label="展開 AI 助理" title="開啟 AI 助理">AI ASSISTANT</button>
+      </div>
+
+      <div class="ai-content" aria-hidden="true">
+        <div class="ai-header">
+          <div class="ai-title-wrap">
+            <div class="ai-title">AI 助理</div>
+            <div class="ai-subtitle">
+              <span id="ai-status-dot" class="ai-dot"></span>
+              <span id="ai-status-text">AI 助理（雲端 Gemini）連線確認中...</span>
+            </div>
+          </div>
+          <div class="ai-header-actions">
+            <button id="ai-clear" class="ai-clear-btn" type="button">清除對話</button>
+            <button id="ai-close" class="ai-collapse-btn" type="button"
+                    aria-label="收合 AI 助理" title="收合 AI 助理">›</button>
+          </div>
+        </div>
+
+        <div class="ai-chat-body" id="chat-messages"></div>
+
+        <div class="ai-input-area">
+          <input type="text" id="chat-input" class="ai-input"
+                 placeholder="例如：廁所一狀況如何？明天幾點要補洗手液？" />
+          <button id="chat-send" class="ai-send-btn" type="button">發送</button>
+        </div>
+      </div>
+    </aside>
+
+  </div>
+
+  <script src="./app.js"></script>
+  <script src="./ai-assistant.js"></script>
+
+  <script>
+    // ==========================================
+    // 耗材補充預測頁
+    // API：GET {API_BASE}/api/forecast?node_id=...&sim=1|0
+    // ==========================================
+    (function initForecastPage() {
+      const nodeNames = { "JETSON_NANO_01": "廁所 01", "JETSON_NANO_02": "廁所 02" };
+      const $ = id => document.getElementById(id);
+      const selector = $("node-selector");
+      const simToggle = $("sim-toggle");
+
+      // 目前節點：網址 > 記憶 > 預設（與其他頁面相同）
+      let currentNode = new URLSearchParams(location.search).get("node_id")
+                        || localStorage.getItem("selectedNode") || "JETSON_NANO_01";
+      if (![...selector.options].some(o => o.value === currentNode)) currentNode = "JETSON_NANO_01";
+      selector.value = currentNode;
+      localStorage.setItem("selectedNode", currentNode);
+
+      // 記住「使用模擬資料」的勾選狀態
+      try {
+        const savedSim = localStorage.getItem("bleMesh.forecastSim");
+        if (savedSim !== null) simToggle.checked = savedSim === "1";
+      } catch (_) {}
+
+      function setTag(id, level, text) {
+        const el = $(id);
+        el.className = "fc-tag" + (level ? " " + level : "");
+        el.textContent = text;
+      }
+
+      // 切換廁所時，同步更新側邊欄連結上的 node_id
+      function syncMenuNode(nodeId) {
+        document.querySelectorAll(".menu-item").forEach(link => {
+          const href = link.getAttribute("href");
+          if (!href || href.includes("select_node.html")) return;
+          const base = href.split("?")[0];
+          link.setAttribute("href", `${base}?node_id=${nodeId}`);
+        });
+      }
+
+      function heatColor(v, max) {
+        const a = max > 0 ? Math.min(1, v / max) : 0;
+        return `rgba(37, 99, 235, ${(0.08 + a * 0.85).toFixed(2)})`;
+      }
+
+      function renderPaper(p) {
+        if (!p || p.status !== "ok") {
+          setTag("paper-tag", "", "資料不足");
+          $("paper-now").textContent = "";
+          $("paper-eta").className = "fc-eta";
+          $("paper-eta").textContent = p?.message || "無法預測";
+          $("paper-tip").textContent = "累積約 1～2 週的連續資料後，預測會更準確。";
+          $("heatmap").innerHTML = '<div class="empty-note">資料不足，暫時無法產生熱力圖</div>';
+          $("peaks").textContent = "";
+          return;
+        }
+
+        // 2 小時內：紅；24 小時內：黃；其他：綠
+        const h = p.predict.hours_to_warn;
+        const urgent = h !== null && h !== undefined && h < 2;
+        if (!p.predict.warn_at || h === null || h === undefined || h >= 24) setTag("paper-tag", "good", "充足");
+        else if (urgent) setTag("paper-tag", "bad", "盡快補充");
+        else setTag("paper-tag", "warn", "24 小時內");
+
+        $("paper-now").textContent = `目前：${p.current.level}（距離 ${p.current.distance_cm} cm，${p.current.at}）`;
+        $("paper-eta").className = "fc-eta" + (urgent ? " warn" : "");
+        $("paper-eta").textContent = p.predict.warn_at
+          ? `預計 ${p.predict.warn_at.slice(5)} 即將用盡`
+          : "一週內不會用盡";
+        $("paper-tip").textContent = p.predict.refill_before
+          ? `建議在 ${p.predict.refill_before.slice(5)} 前補充｜過去偵測到 ${p.refill_events} 次補紙`
+          : `過去偵測到 ${p.refill_events} 次補紙`;
+
+        // 熱力圖（星期 × 小時）
+        const values = p.heatmap.values;
+        const max = Math.max(...values.flat());
+        let html = '<table class="heat-table"><tr><th></th>'
+          + p.heatmap.cols.map(c => `<th>${c}</th>`).join("") + "</tr>";
+        values.forEach((row, i) => {
+          html += `<tr><th>${p.heatmap.rows[i]}</th>`
+            + row.map(x => `<td title="${x} cm/h" style="background:${heatColor(x, max)}"></td>`).join("")
+            + "</tr>";
+        });
+        $("heatmap").innerHTML = html + "</table>";
+
+        $("peaks").textContent = p.peak_hours.length
+          ? "🔥 消耗高峰：" + p.peak_hours.map(x => `${x.hour} 時`).join("、")
+          : "";
+      }
+
+      function renderSoap(s) {
+        if (!s || s.status !== "ok") {
+          setTag("soap-tag", "", "資料不足");
+          $("soap-now").textContent = "";
+          $("soap-eta").className = "fc-eta";
+          $("soap-eta").textContent = s?.message || "無法預測";
+          $("soap-tip").textContent = "";
+          return;
+        }
+
+        const empty = s.current.state === "用盡";
+        const emptyAt = s.predict.empty_at ? new Date(s.predict.empty_at.replace(" ", "T")) : null;
+        const hoursLeft = emptyAt && !isNaN(emptyAt) ? (emptyAt - Date.now()) / 3600000 : null;
+        if (empty || (hoursLeft !== null && hoursLeft < 2)) setTag("soap-tag", "bad", empty ? "需補充" : "盡快補充");
+        else if (hoursLeft !== null && hoursLeft < 24) setTag("soap-tag", "warn", "24 小時內");
+        else setTag("soap-tag", "good", "充足");
+
+        $("soap-now").textContent = `目前：${s.current.state}（${s.current.at}）`;
+        $("soap-eta").className = "fc-eta" + (empty ? " warn" : "");
+        $("soap-eta").textContent = empty
+          ? "已用盡，請補充"
+          : (s.predict.empty_at ? `預計 ${s.predict.empty_at.slice(5)} 用盡` : "資料不足，無法估算");
+        $("soap-tip").textContent =
+          (s.predict.median_lifetime_h ? `補充後平均可用 ${s.predict.median_lifetime_h} 小時｜` : "")
+          + "常用盡時段：" + (s.peak_hours.map(x => `${x.hour} 時`).join("、") || "無");
+      }
+
+      async function loadForecast() {
+        $("node-name-display").textContent = nodeNames[currentNode] || currentNode;
+        const q = new URLSearchParams({ node_id: currentNode, sim: simToggle.checked ? "1" : "0" });
+
+        try {
+          const res = await fetch(`${API_BASE}/api/forecast?${q}`, { cache: "no-store" });
+          const data = await res.json();
+          if (data.error) throw new Error(data.error);
+
+          $("sim-badge").style.display = data.simulated ? "inline-block" : "none";
+          renderPaper(data.paper);
+          renderSoap(data.soap);
+          $("fc-update").textContent = "最後更新：" + new Date().toLocaleTimeString();
+        } catch (err) {
+          console.error("耗材預測讀取失敗:", err);
+          const msg = err.message && err.message !== "Failed to fetch" ? err.message : "無法連接伺服器";
+          setTag("paper-tag", "bad", "讀取失敗");
+          setTag("soap-tag", "bad", "讀取失敗");
+          $("paper-eta").className = "fc-eta";
+          $("soap-eta").className = "fc-eta";
+          $("paper-eta").textContent = "讀取失敗";
+          $("soap-eta").textContent = "讀取失敗";
+          $("paper-now").textContent = $("soap-now").textContent = msg;
+          $("paper-tip").textContent = $("soap-tip").textContent = "";
+          $("heatmap").innerHTML = '<div class="empty-note">讀取失敗</div>';
+          $("peaks").textContent = "";
+        }
+      }
+
+      selector.addEventListener("change", () => {
+        currentNode = selector.value;
+        localStorage.setItem("selectedNode", currentNode);
+        history.replaceState(null, "", `forecast.html?node_id=${currentNode}`);
+        syncMenuNode(currentNode);
+        loadForecast();
+      });
+
+      simToggle.addEventListener("change", () => {
+        try { localStorage.setItem("bleMesh.forecastSim", simToggle.checked ? "1" : "0"); } catch (_) {}
+        loadForecast();
+      });
+
+      syncMenuNode(currentNode);
+      loadForecast();
+      setInterval(loadForecast, 60000); // 預測運算較重，每 60 秒更新一次
+    })();
+  </script>
+</body>
+</html>

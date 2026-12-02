@@ -111,26 +111,7 @@ function initSidebarUserProfile() {
     const logoutBtn = document.querySelector(".logout");
     if (!logoutBtn) return;
 
-    const container = logoutBtn.parentElement;
-    if (!container) return;
-
-    // 避免同一頁重複插入帳號卡片
-    if (container.querySelector(".user-profile")) return;
-
-    const username = localStorage.getItem("username") || "管理員";
-    const role = localStorage.getItem("role") || "admin";
-
-    const userDiv = document.createElement("div");
-    userDiv.className = "user-profile";
-    userDiv.innerHTML = `
-        <div class="user-icon">👤</div>
-        <div class="user-text">
-            <div class="user-name">${username}</div>
-            ${role === "admin" ? '<span class="badge-admin">ADMIN</span>' : ""}
-        </div>
-    `;
-
-    container.insertBefore(userDiv, logoutBtn);
+    // 帳號功能暫不使用：已移除左下角帳號方框，只保留登出按鈕
 
     // 避免重複綁定登出事件
     if (!logoutBtn.dataset.logoutBound) {
